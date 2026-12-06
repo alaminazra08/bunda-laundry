@@ -867,33 +867,43 @@ class AddPaymentDialog extends StatefulWidget {
 class _AddPaymentDialogState extends State<AddPaymentDialog> {
   final formKey = GlobalKey<FormState>();
   final customerController = TextEditingController();
-  final serviceController = TextEditingController();
-  final amountController = TextEditingController();
+  final quantityController = TextEditingController(text: '1');
+  String selectedService = 'Pakaian';
   String method = 'Tunai';
+
+  static const Map<String, int> servicePrices = {
+    'Pakaian': 12000,
+    'Handuk': 12000,
+    'Selimut': 20000,
+    'Bed Cover': 15000,
+    'Sprei': 8000,
+    'Gorden': 10000,
+  };
+
+  String get unit => selectedService == 'Pakaian' ? 'Kg' : 'Pcs';
+  int get quantity => int.tryParse(quantityController.text.trim()) ?? 0;
+  int get total => servicePrices[selectedService]! * quantity;
 
   @override
   void dispose() {
     customerController.dispose();
-    serviceController.dispose();
-    amountController.dispose();
+    quantityController.dispose();
     super.dispose();
   }
 
   void save() {
     if (!formKey.currentState!.validate()) return;
-
     final now = DateTime.now();
     final invoice = 'BL-${now.millisecondsSinceEpoch}';
     final payment = PaymentEntry(
       id: now.microsecondsSinceEpoch.toString(),
       invoice: invoice,
       customer: customerController.text.trim(),
-      service: serviceController.text.trim(),
-      amount: int.parse(amountController.text.trim()),
+      service: '$selectedService • $quantity $unit',
+      amount: total,
       method: method,
       createdAt: now,
     );
-
     Navigator.pop(context, payment);
   }
 
@@ -916,45 +926,74 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
                     prefixIcon: Icon(Icons.person_outline),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) =>
-                      value == null || value.trim().isEmpty
-                          ? 'Nama pelanggan wajib diisi'
-                          : null,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Nama pelanggan wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: serviceController,
+                DropdownButtonFormField<String>(
+                  initialValue: selectedService,
                   decoration: const InputDecoration(
                     labelText: 'Jenis layanan',
-                    hintText: 'Contoh: Laundry kiloan 3 kg',
                     prefixIcon: Icon(Icons.local_laundry_service_outlined),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) =>
-                      value == null || value.trim().isEmpty
-                          ? 'Jenis layanan wajib diisi'
-                          : null,
+                  items: servicePrices.keys.map((service) {
+                    return DropdownMenuItem(
+                      value: service,
+                      child: Text(service),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) setState(() => selectedService = value);
+                  },
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
-                  controller: amountController,
+                  controller: quantityController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Jumlah pembayaran (Rp)',
-                    prefixIcon: Icon(Icons.payments_outlined),
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: 'Jumlah ($unit)',
+                    hintText: 'Masukkan jumlah $unit',
+                    prefixIcon: const Icon(Icons.scale_outlined),
+                    border: const OutlineInputBorder(),
                   ),
+                  onChanged: (_) => setState(() {}),
                   validator: (value) {
-                    final amount = int.tryParse(value?.trim() ?? '');
-                    if (amount == null || amount <= 0) {
-                      return 'Masukkan jumlah lebih dari 0';
+                    final valueAsInt = int.tryParse(value?.trim() ?? '');
+                    if (valueAsInt == null || valueAsInt <= 0) {
+                      return 'Masukkan jumlah minimal 1';
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0F4F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Harga per $unit: ${rupiah(servicePrices[selectedService]!)}'),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Total: ${rupiah(total)}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF17365D),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: method,
+                  initialValue: method,
                   decoration: const InputDecoration(
                     labelText: 'Metode pembayaran',
                     prefixIcon: Icon(Icons.account_balance_wallet_outlined),
@@ -962,14 +1001,8 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
                   ),
                   items: const [
                     DropdownMenuItem(value: 'Tunai', child: Text('Tunai')),
-                    DropdownMenuItem(
-                      value: 'Transfer',
-                      child: Text('Transfer'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'QRIS',
-                      child: Text('QRIS'),
-                    ),
+                    DropdownMenuItem(value: 'Transfer', child: Text('Transfer')),
+                    DropdownMenuItem(value: 'QRIS', child: Text('QRIS')),
                   ],
                   onChanged: (value) {
                     if (value != null) setState(() => method = value);
