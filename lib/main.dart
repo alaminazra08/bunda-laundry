@@ -1030,91 +1030,307 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
   }
 }
 
-class ReportScreen extends StatelessWidget {
+
+class ReportScreen extends StatefulWidget {
   final LaundryStore store;
 
   const ReportScreen({super.key, required this.store});
 
   @override
-  Widget build(BuildContext context) {
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  int selectedPeriod = 0;
+
+  static const navy = Color(0xFF17365D);
+  static const muted = Color(0xFF718096);
+
+  DateTime get startDate {
     final now = DateTime.now();
-    final monthName = DateFormat('MMMM yyyy', 'id_ID').format(now);
+
+    if (selectedPeriod == 0) {
+      return DateTime(now.year, now.month, now.day);
+    }
+
+    if (selectedPeriod == 1) {
+      final today = DateTime(now.year, now.month, now.day);
+      return today.subtract(const Duration(days: 6));
+    }
+
+    return DateTime(now.year, now.month, 1);
+  }
+
+  DateTime get endDate {
+    final now = DateTime.now();
+
+    if (selectedPeriod == 2) {
+      return DateTime(now.year, now.month + 1, 1);
+    }
+
+    final today = DateTime(now.year, now.month, now.day);
+    return today.add(const Duration(days: 1));
+  }
+
+  String get periodLabel {
+    if (selectedPeriod == 0) return 'Hari ini';
+    if (selectedPeriod == 1) return '7 hari terakhir';
+
+    return DateFormat('MMMM yyyy', 'id_ID').format(DateTime.now());
+  }
+
+  List<PaymentEntry> get filteredPayments {
+    return widget.store.payments.where((item) {
+      return !item.createdAt.isBefore(startDate) &&
+          item.createdAt.isBefore(endDate);
+    }).toList();
+  }
+
+  int get totalIncome {
+    return filteredPayments.fold(
+      0,
+      (total, item) => total + item.amount,
+    );
+  }
+
+  List<int> get weeklyIncome {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    return List.generate(7, (index) {
+      final day = today.subtract(Duration(days: 6 - index));
+
+      return widget.store.payments
+          .where((item) =>
+              item.createdAt.year == day.year &&
+              item.createdAt.month == day.month &&
+              item.createdAt.day == day.day)
+          .fold(0, (total, item) => total + item.amount);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final payments = filteredPayments;
+    final incomes = weeklyIncome;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FB),
       appBar: AppBar(
         title: const Text(
-          'Laporan',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          'LAPORAN',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: navy,
+          ),
         ),
+        centerTitle: true,
         backgroundColor: Colors.white,
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Text(
-            'Ringkasan $monthName',
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF17365D),
+          // Pilihan periode laporan
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Row(
+              children: [
+                _periodButton('Hari ini', 0),
+                _periodButton('7 hari', 1),
+                _periodButton('Bulan ini', 2),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          _ReportCard(
-            title: 'Pendapatan Bulan Ini',
-            value: rupiah(store.totalThisMonth),
-            icon: Icons.calendar_month,
-            color: const Color(0xFF3182CE),
+
+          const SizedBox(height: 18),
+
+          // Ringkasan utama
+          Row(
+            children: [
+              Expanded(
+                child: _ReportMetricCard(
+                  title: 'Jumlah transaksi',
+                  value: '${payments.length}',
+                  icon: Icons.receipt_long,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ReportMetricCard(
+                  title: 'Pendapatan',
+                  value: rupiah(totalIncome),
+                  icon: Icons.account_balance_wallet_outlined,
+                  compact: true,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          _ReportCard(
-            title: 'Pendapatan Hari Ini',
-            value: rupiah(store.totalToday),
-            icon: Icons.today,
-            color: const Color(0xFF38A169),
-          ),
-          const SizedBox(height: 12),
-          _ReportCard(
-            title: 'Jumlah Transaksi',
-            value: '${store.payments.length} transaksi',
-            icon: Icons.receipt_long,
-            color: const Color(0xFF805AD5),
-          ),
+
           const SizedBox(height: 22),
-          const Text(
-            'Rincian Metode Pembayaran',
-            style: TextStyle(
-              fontSize: 17,
+
+          Text(
+            'Metode pembayaran • $periodLabel',
+            style: const TextStyle(
+              fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF17365D),
+              color: navy,
             ),
           ),
-          const SizedBox(height: 10),
+
+          const SizedBox(height: 12),
+
           _MethodRow(
             label: 'Tunai',
-            value: store.totalByMethod('Tunai'),
+            value: _totalByMethod(payments, 'Tunai'),
             icon: Icons.money,
           ),
           _MethodRow(
             label: 'Transfer',
-            value: store.totalByMethod('Transfer'),
+            value: _totalByMethod(payments, 'Transfer'),
             icon: Icons.account_balance,
           ),
           _MethodRow(
             label: 'QRIS',
-            value: store.totalByMethod('QRIS'),
+            value: _totalByMethod(payments, 'QRIS'),
             icon: Icons.qr_code,
           ),
+
           const SizedBox(height: 22),
+
+          // Grafik pendapatan
           const Text(
-            'Catatan',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Laporan dihitung dari transaksi pembayaran yang tersimpan di aplikasi ini. Data tersimpan secara lokal pada perangkat/browser ini.',
+            'Pendapatan 7 hari terakhir',
             style: TextStyle(
-              color: Color(0xFF718096),
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: navy,
+            ),
+          ),
+
+          const SizedBox(height: 15),
+
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: const Color(0xFFEDF0F5)),
+            ),
+            child: _WeeklyRevenueChart(values: incomes),
+          ),
+
+          const SizedBox(height: 22),
+
+          // Rincian transaksi
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text(
+                  'Rincian transaksi',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: navy,
+                  ),
+                ),
+              ),
+              Text(
+                periodLabel,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: muted,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          if (payments.isEmpty)
+            const EmptyCard(
+              message: 'Belum ada transaksi pada periode ini.',
+            )
+          else
+            ...payments.map(
+              (item) => Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFEDF0F5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: Color(0xFFEAF0F8),
+                      child: Icon(
+                        Icons.receipt_long,
+                        color: navy,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.invoice,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: navy,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${item.customer} • ${item.service}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: muted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            tanggal(item.createdAt),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      rupiah(item.amount),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: navy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 12),
+
+          const Text(
+            'Laporan dihitung berdasarkan transaksi pembayaran '
+            'yang tersimpan secara lokal di perangkat/browser ini.',
+            style: TextStyle(
+              fontSize: 11,
+              color: muted,
               height: 1.5,
             ),
           ),
@@ -1122,55 +1338,88 @@ class ReportScreen extends StatelessWidget {
       ),
     );
   }
+
+  int _totalByMethod(List<PaymentEntry> items, String method) {
+    return items
+        .where((item) => item.method == method)
+        .fold(0, (total, item) => total + item.amount);
+  }
+
+  Widget _periodButton(String label, int index) {
+    final selected = selectedPeriod == index;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => selectedPeriod = index),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? navy : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? navy : const Color(0xFFD8E0EA),
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _ReportCard extends StatelessWidget {
+class _ReportMetricCard extends StatelessWidget {
   final String title;
   final String value;
   final IconData icon;
-  final Color color;
+  final bool compact;
 
-  const _ReportCard({
+  const _ReportMetricCard({
     required this.title,
     required this.value,
     required this.icon,
-    required this.color,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEDF0F5)),
+        color: const Color(0xFFEAF0F8),
+        borderRadius: BorderRadius.circular(15),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.12),
-            child: Icon(icon, color: color),
+          Icon(icon, color: const Color(0xFF17365D), size: 21),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: compact ? 18 : 25,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFF17365D),
+              ),
+            ),
           ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(color: Color(0xFF718096)),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF17365D),
-                  ),
-                ),
-              ],
+          const SizedBox(height: 5),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Color(0xFF718096),
             ),
           ),
         ],
@@ -1178,6 +1427,80 @@ class _ReportCard extends StatelessWidget {
     );
   }
 }
+
+class _WeeklyRevenueChart extends StatelessWidget {
+  final List<int> values;
+
+  const _WeeklyRevenueChart({required this.values});
+
+  @override
+  Widget build(BuildContext context) {
+    final maxValue = values.fold<int>(
+      0,
+      (previous, value) => value > previous ? value : previous,
+    );
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    return SizedBox(
+      height: 155,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: List.generate(7, (index) {
+          final day = today.subtract(Duration(days: 6 - index));
+          final value = values[index];
+
+          final barHeight = maxValue == 0
+              ? 4.0
+              : (value / maxValue) * 105.0;
+
+          final label = DateFormat('EEEEE', 'id_ID').format(day);
+
+          return Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  value == 0 ? '' : rupiah(value),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 8,
+                    color: Color(0xFF718096),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Container(
+                  width: 19,
+                  height: barHeight,
+                  decoration: BoxDecoration(
+                    color: index == 6
+                        ? const Color(0xFF17365D)
+                        : const Color(0xFF9BB4CB),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF718096),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+
 
 class _MethodRow extends StatelessWidget {
   final String label;
