@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'user_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,7 +13,7 @@ Future<void> main() async {
 }
 
 String rupiah(num value) {
-  return NumberFormat.currency(
+  return NumberFormat.currency( 
     locale: 'id_ID',
     symbol: 'Rp ',
     decimalDigits: 0,
@@ -159,13 +160,16 @@ class BundaLaundryApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const MainNavigation(),
+      home: LoginPage(onLoginSuccess: (user) => MainNavigation(currentUser: user),
+),
     );
   }
 }
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key});
+  final AppUser currentUser;
+
+  const MainNavigation({super.key, required this.currentUser});
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -187,8 +191,68 @@ class _MainNavigationState extends State<MainNavigation> {
     super.dispose();
   }
 
+  bool get _isAdmin => widget.currentUser.role == 'Admin/Kasir';
+
   @override
   Widget build(BuildContext context) {
+    final List<Widget> screens = _isAdmin
+        ? [
+            DashboardScreen(
+              store: store,
+              currentUser: widget.currentUser,
+              onNavigate: (index) => setState(() => selectedIndex = index),
+            ),
+            PaymentScreen(store: store),
+            const SimpleScreen(
+              title: 'Pelanggan',
+              icon: Icons.people_alt_outlined,
+            ),
+            ReportScreen(store: store),
+          ]
+        : [
+            DashboardScreen(
+              store: store,
+              currentUser: widget.currentUser,
+              onNavigate: (index) {
+                // Pemilik hanya punya indeks 0 (Dashboard) & 1 (Laporan)
+                if (index == 3) {
+                  setState(() => selectedIndex = 1);
+                }
+              },
+            ),
+            ReportScreen(store: store),
+          ];
+
+    final List<NavigationDestination> destinations = _isAdmin
+        ? const [
+            NavigationDestination(
+              icon: Icon(Icons.grid_view_rounded),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              label: 'Pembayaran',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline),
+              label: 'Pelanggan',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bar_chart_rounded),
+              label: 'Laporan',
+            ),
+          ]
+        : const [
+            NavigationDestination(
+              icon: Icon(Icons.grid_view_rounded),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bar_chart_rounded),
+              label: 'Laporan',
+            ),
+          ];
+
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
@@ -197,19 +261,7 @@ class _MainNavigationState extends State<MainNavigation> {
               ? const Center(child: CircularProgressIndicator())
               : IndexedStack(
                   index: selectedIndex,
-                  children: [
-                    DashboardScreen(
-                      store: store,
-                      onNavigate: (index) =>
-                          setState(() => selectedIndex = index),
-                    ),
-                    PaymentScreen(store: store),
-                    const SimpleScreen(
-                      title: 'Pelanggan',
-                      icon: Icons.people_alt_outlined,
-                    ),
-                    ReportScreen(store: store),
-                  ],
+                  children: screens,
                 ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: selectedIndex,
@@ -218,24 +270,7 @@ class _MainNavigationState extends State<MainNavigation> {
             },
             backgroundColor: Colors.white,
             indicatorColor: const Color(0xFFE6EDF7),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.grid_view_rounded),
-                label: 'Dashboard',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.receipt_long_outlined),
-                label: 'Pembayaran',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.people_outline),
-                label: 'Pelanggan',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.bar_chart_rounded),
-                label: 'Laporan',
-              ),
-            ],
+            destinations: destinations,
           ),
         );
       },
@@ -245,11 +280,13 @@ class _MainNavigationState extends State<MainNavigation> {
 
 class DashboardScreen extends StatelessWidget {
   final LaundryStore store;
+  final AppUser currentUser;
   final ValueChanged<int> onNavigate;
 
   const DashboardScreen({
     super.key,
     required this.store,
+    required this.currentUser,
     required this.onNavigate,
   });
 
@@ -283,40 +320,104 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'BUNDA LAUNDRY',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                              color: navy,
-                            ),
+                    Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'BUNDA LAUNDRY',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                            color: navy,
                           ),
-                          SizedBox(height: 3),
-                          Text(
-                            'Laundry Management System',
-                            style: TextStyle(fontSize: 11, color: muted),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${currentUser.nama} • ${currentUser.role}',
+                          style: const TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ],
                     ),
+                  ),
+                  if (currentUser.role == 'Admin/Kasir') ...[
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(13),
                       ),
-                      child: const IconButton(
-                        onPressed: null,
-                        icon: Icon(
-                          Icons.notifications_none_rounded,
+                      child: IconButton(
+                        tooltip: 'Kelola Pengguna',
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const UserManagementPage(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.manage_accounts_rounded,
                           color: navy,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                  ],
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: IconButton(
+                      tooltip: 'Keluar (Logout)',
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Konfirmasi Logout'),
+                            content: const Text(
+                              'Yakin ingin keluar dari akun ini?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Batal'),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: navy,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Keluar'),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (confirm == true) {
+                          await UserAuthService.logout();
+                          if (!context.mounted) return;
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => LoginPage(
+                                onLoginSuccess: (user) =>
+                                    MainNavigation(currentUser: user),
+                              ),
+                            ),
+                            (route) => false,
+                          );
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                  ),
                   ],
                 ),
                 const SizedBox(height: 28),
