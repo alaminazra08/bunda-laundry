@@ -7,7 +7,7 @@ class AppUser {
   final String nama;
   final String username;
   final String password;
-  final String role; // 'Admin/Kasir' atau 'Pemilik'
+  final String role; // 'Admin/Kasir' atau 'owner'
 
   AppUser({
     required this.id,
@@ -58,10 +58,10 @@ class UserAuthService {
         ),
         AppUser(
           id: 'USR-002',
-          nama: 'Pemilik Bunda Laundry',
-          username: 'pemilik',
+          nama: 'owner Bunda Laundry',
+          username: 'owner',
           password: '123',
-          role: 'Pemilik',
+          role: 'owner',
         ),
       ];
       await saveUsers(defaultUsers);
@@ -266,7 +266,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'Akun uji: admin / 123 atau pemilik / 123',
+                        'Akun uji: admin / 123 atau owner / 123',
                         style: TextStyle(fontSize: 12, color: Colors.black45),
                       ),
                     ],
@@ -353,7 +353,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                   items: const [
                     DropdownMenuItem(
                         value: 'Admin/Kasir', child: Text('Admin/Kasir')),
-                    DropdownMenuItem(value: 'Pemilik', child: Text('Pemilik')),
+                    DropdownMenuItem(value: 'owner', child: Text('owner')),
                   ],
                   onChanged: (v) {
                     if (v != null) role = v;

@@ -214,7 +214,7 @@ class _MainNavigationState extends State<MainNavigation> {
               store: store,
               currentUser: widget.currentUser,
               onNavigate: (index) {
-                // Pemilik hanya punya indeks 0 (Dashboard) & 1 (Laporan)
+                // Owner hanya punya indeks 0 (Dashboard) & 1 (Laporan)
                 if (index == 3) {
                   setState(() => selectedIndex = 1);
                 }
