@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'user_auth.dart';
+import 'customer_dashboard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,7 +15,7 @@ Future<void> main() async {
 }
 
 String rupiah(num value) {
-  return NumberFormat.currency( 
+  return NumberFormat.currency(
     locale: 'id_ID',
     symbol: 'Rp ',
     decimalDigits: 0,
@@ -44,14 +46,14 @@ class PaymentEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'invoice': invoice,
-        'customer': customer,
-        'service': service,
-        'amount': amount,
-        'method': method,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'invoice': invoice,
+    'customer': customer,
+    'service': service,
+    'amount': amount,
+    'method': method,
+    'createdAt': createdAt.toIso8601String(),
+  };
 
   factory PaymentEntry.fromJson(Map<String, dynamic> json) {
     return PaymentEntry(
@@ -82,11 +84,12 @@ class LaundryStore extends ChangeNotifier {
         final decoded = jsonDecode(raw) as List<dynamic>;
         _payments
           ..clear()
-          ..addAll(decoded.map(
-            (item) => PaymentEntry.fromJson(
-              Map<String, dynamic>.from(item as Map),
+          ..addAll(
+            decoded.map(
+              (item) =>
+                  PaymentEntry.fromJson(Map<String, dynamic>.from(item as Map)),
             ),
-          ));
+          );
       } catch (_) {
         // Data yang tidak valid tidak ditampilkan; transaksi baru tetap bisa dicatat.
         _payments.clear();
@@ -106,35 +109,40 @@ class LaundryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  int get totalAll =>
-      _payments.fold(0, (total, item) => total + item.amount);
+  int get totalAll => _payments.fold(0, (total, item) => total + item.amount);
 
   int get totalToday {
     final now = DateTime.now();
     return _payments
-        .where((item) =>
-            item.createdAt.year == now.year &&
-            item.createdAt.month == now.month &&
-            item.createdAt.day == now.day)
+        .where(
+          (item) =>
+              item.createdAt.year == now.year &&
+              item.createdAt.month == now.month &&
+              item.createdAt.day == now.day,
+        )
         .fold(0, (total, item) => total + item.amount);
   }
 
   int get totalThisMonth {
     final now = DateTime.now();
     return _payments
-        .where((item) =>
-            item.createdAt.year == now.year &&
-            item.createdAt.month == now.month)
+        .where(
+          (item) =>
+              item.createdAt.year == now.year &&
+              item.createdAt.month == now.month,
+        )
         .fold(0, (total, item) => total + item.amount);
   }
 
   int get countToday {
     final now = DateTime.now();
     return _payments
-        .where((item) =>
-            item.createdAt.year == now.year &&
-            item.createdAt.month == now.month &&
-            item.createdAt.day == now.day)
+        .where(
+          (item) =>
+              item.createdAt.year == now.year &&
+              item.createdAt.month == now.month &&
+              item.createdAt.day == now.day,
+        )
         .length;
   }
 
@@ -160,8 +168,9 @@ class BundaLaundryApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: LoginPage(onLoginSuccess: (user) => MainNavigation(currentUser: user),
-),
+      home: LoginPage(
+        onLoginSuccess: (user) => MainNavigation(currentUser: user),
+      ),
     );
   }
 }
@@ -195,6 +204,12 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.currentUser.role == 'Customer') {
+  return CustomerDashboard(
+    currentUser: widget.currentUser,
+  );
+}
+
     final List<Widget> screens = _isAdmin
         ? [
             DashboardScreen(
@@ -259,10 +274,7 @@ class _MainNavigationState extends State<MainNavigation> {
         return Scaffold(
           body: !store.isLoaded
               ? const Center(child: CircularProgressIndicator())
-              : IndexedStack(
-                  index: selectedIndex,
-                  children: screens,
-                ),
+              : IndexedStack(index: selectedIndex, children: screens),
           bottomNavigationBar: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: (index) {
@@ -321,103 +333,103 @@ class DashboardScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'BUNDA LAUNDRY',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'BUNDA LAUNDRY',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                              color: navy,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${currentUser.nama} • ${currentUser.role}',
+                            style: const TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (currentUser.role == 'owner') ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: IconButton(
+                          tooltip: 'Kelola Pengguna',
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const UserManagementPage(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.manage_accounts_rounded,
                             color: navy,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${currentUser.nama} • ${currentUser.role}',
-                          style: const TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (currentUser.role == 'Admin/Kasir') ...[
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(13),
                       ),
                       child: IconButton(
-                        tooltip: 'Kelola Pengguna',
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const UserManagementPage(),
+                        tooltip: 'Keluar (Logout)',
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Konfirmasi Logout'),
+                              content: const Text(
+                                'Yakin ingin keluar dari akun ini?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Batal'),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: navy,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Keluar'),
+                                ),
+                              ],
                             ),
                           );
+
+                          if (confirm == true) {
+                            await UserAuthService.logout();
+                            if (!context.mounted) return;
+                            Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => LoginPage(
+                                  onLoginSuccess: (user) =>
+                                      MainNavigation(currentUser: user),
+                                ),
+                              ),
+                              (route) => false,
+                            );
+                          }
                         },
                         icon: const Icon(
-                          Icons.manage_accounts_rounded,
-                          color: navy,
+                          Icons.logout_rounded,
+                          color: Colors.redAccent,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                  ],
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: IconButton(
-                      tooltip: 'Keluar (Logout)',
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('Konfirmasi Logout'),
-                            content: const Text(
-                              'Yakin ingin keluar dari akun ini?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('Batal'),
-                              ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: navy,
-                                  foregroundColor: Colors.white,
-                                ),
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Keluar'),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (confirm == true) {
-                          await UserAuthService.logout();
-                          if (!context.mounted) return;
-                          Navigator.pushAndRemoveUntil(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => LoginPage(
-                                onLoginSuccess: (user) =>
-                                    MainNavigation(currentUser: user),
-                              ),
-                            ),
-                            (route) => false,
-                          );
-                        }
-                      },
-                      icon: const Icon(
-                        Icons.logout_rounded,
-                        color: Colors.redAccent,
-                      ),
-                    ),
-                  ),
                   ],
                 ),
                 const SizedBox(height: 28),
@@ -436,8 +448,10 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  DateFormat('EEEE, dd MMMM yyyy', 'id_ID')
-                      .format(DateTime.now()),
+                  DateFormat(
+                    'EEEE, dd MMMM yyyy',
+                    'id_ID',
+                  ).format(DateTime.now()),
                   style: const TextStyle(color: muted, fontSize: 12),
                 ),
                 const SizedBox(height: 24),
@@ -610,8 +624,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 if (recent.isEmpty)
                   const EmptyCard(
-                    message:
-                        'Belum ada pembayaran. Catat transaksi pertama melalui menu Pembayaran.',
+                    message: 'Belum ada pembayaran. Catat transaksi pertama melalui menu Pembayaran.',
                   )
                 else
                   ...recent.map(
@@ -677,10 +690,7 @@ class StatCard extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Color(0xFF718096),
-            ),
+            style: const TextStyle(fontSize: 11, color: Color(0xFF718096)),
           ),
         ],
       ),
@@ -872,8 +882,7 @@ class PaymentScreen extends StatelessWidget {
       ),
       body: items.isEmpty
           ? const EmptyCard(
-              message:
-                  'Belum ada transaksi pembayaran. Tekan tombol Catat Pembayaran untuk menambahkan transaksi.',
+              message: 'Belum ada transaksi pembayaran. Tekan tombol Catat Pembayaran untuk menambahkan transaksi.',
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 90),
@@ -1017,10 +1026,9 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
                     prefixIcon: Icon(Icons.person_outline),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) =>
-                      value == null || value.trim().isEmpty
-                          ? 'Nama pelanggan wajib diisi'
-                          : null,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Nama pelanggan wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1031,10 +1039,9 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
                     prefixIcon: Icon(Icons.local_laundry_service_outlined),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (value) =>
-                      value == null || value.trim().isEmpty
-                          ? 'Jenis layanan wajib diisi'
-                          : null,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Jenis layanan wajib diisi'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -1067,10 +1074,7 @@ class _AddPaymentDialogState extends State<AddPaymentDialog> {
                       value: 'Transfer',
                       child: Text('Transfer'),
                     ),
-                    DropdownMenuItem(
-                      value: 'QRIS',
-                      child: Text('QRIS'),
-                    ),
+                    DropdownMenuItem(value: 'QRIS', child: Text('QRIS')),
                   ],
                   onChanged: (value) {
                     if (value != null) setState(() => method = value);
@@ -1174,17 +1178,11 @@ class ReportScreen extends StatelessWidget {
             icon: Icons.qr_code,
           ),
           const SizedBox(height: 22),
-          const Text(
-            'Catatan',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          const Text('Catatan', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text(
             'Laporan dihitung dari transaksi pembayaran yang tersimpan di aplikasi ini. Data tersimpan secara lokal pada perangkat/browser ini.',
-            style: TextStyle(
-              color: Color(0xFF718096),
-              height: 1.5,
-            ),
+            style: TextStyle(color: Color(0xFF718096), height: 1.5),
           ),
         ],
       ),
@@ -1225,10 +1223,7 @@ class _ReportCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(color: Color(0xFF718096)),
-                ),
+                Text(title, style: const TextStyle(color: Color(0xFF718096))),
                 const SizedBox(height: 5),
                 Text(
                   value,
@@ -1309,10 +1304,7 @@ class EmptyCard extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF718096),
-              height: 1.5,
-            ),
+            style: const TextStyle(color: Color(0xFF718096), height: 1.5),
           ),
         ],
       ),
@@ -1324,20 +1316,13 @@ class SimpleScreen extends StatelessWidget {
   final String title;
   final IconData icon;
 
-  const SimpleScreen({
-    super.key,
-    required this.title,
-    required this.icon,
-  });
+  const SimpleScreen({super.key, required this.title, required this.icon});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FB),
-      appBar: AppBar(
-        title: Text(title),
-        backgroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: Text(title), backgroundColor: Colors.white),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1346,10 +1331,7 @@ class SimpleScreen extends StatelessWidget {
             const SizedBox(height: 15),
             Text(
               'Halaman $title',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 7),
             const Text(
