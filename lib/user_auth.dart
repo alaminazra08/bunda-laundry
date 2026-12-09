@@ -303,16 +303,23 @@ class _UserManagementPageState extends State<UserManagementPage> {
   }
 
   Future<void> _load() async {
-    final data = await UserAuthService.getUsers();
-    setState(() => _users = data);
-  }
+  final data = await UserAuthService.getUsers();
+
+  if (!mounted) return;
+
+  setState(() {
+    _users = data
+        .where((user) => user.role == 'Customer')
+        .toList();
+  });
+}
 
   void _showForm({AppUser? existing}) {
     final formKey = GlobalKey<FormState>();
     final namaCtrl = TextEditingController(text: existing?.nama ?? '');
     final userCtrl = TextEditingController(text: existing?.username ?? '');
     final passCtrl = TextEditingController(text: existing?.password ?? '');
-    String role = existing?.role ?? 'Admin/Kasir';
+    String role = 'Customer';
 
     showDialog(
       context: context,
@@ -349,25 +356,15 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: role,
+                  initialValue: 'Customer',
                   decoration: const InputDecoration(labelText: 'Peran'),
                   items: const [
-                    DropdownMenuItem(
-                      value: 'Admin/Kasir',
-                      child: Text('Admin/Kasir'),
-                    ),
-                    DropdownMenuItem(value: 'owner', child: Text('Owner')),
                     DropdownMenuItem(
                       value: 'Customer',
                       child: Text('Customer'),
                     ),
                   ],
-                  onChanged: existing?.id == 'USR-001' ||
-                        existing?.id == 'USR-002'
-                    ? null
-                    : (v) {
-                        if (v != null) role = v;
-                      },
+                  onChanged: null,
                 ),
               ],
             ),
@@ -383,12 +380,21 @@ class _UserManagementPageState extends State<UserManagementPage> {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
-              final isDuplicate = _users.any(
-                (u) =>
-                    u.username.toLowerCase() ==
-                        userCtrl.text.trim().toLowerCase() &&
-                    u.id != existing?.id,
-              );
+              final allUsers = await UserAuthService.getUsers();
+
+if (!mounted || !ctx.mounted) return;
+
+if (existing != null &&
+    !allUsers.any((u) =>
+        u.id == existing.id &&
+        u.role == 'Customer')) {
+  return;
+}
+
+final isDuplicate = allUsers.any((u) =>
+    u.username.toLowerCase() ==
+        userCtrl.text.trim().toLowerCase() &&
+    u.id != existing?.id);
 
               if (isDuplicate) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -397,7 +403,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 return;
               }
 
-              final updatedList = List<AppUser>.from(_users);
+              final updatedList = List<AppUser>.from(allUsers);
               if (existing == null) {
                 updatedList.add(
                   AppUser(
@@ -446,7 +452,11 @@ class _UserManagementPageState extends State<UserManagementPage> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
-              final updated = _users.where((u) => u.id != user.id).toList();
+              final allUsers = await UserAuthService.getUsers();
+
+                final updated = allUsers.where((u) =>
+                    u.id != user.id || u.role != 'Customer'
+                ).toList();
               await UserAuthService.saveUsers(updated);
               if (mounted) Navigator.pop(ctx);
               _load();
