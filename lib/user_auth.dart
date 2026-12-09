@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,7 +8,7 @@ class AppUser {
   final String nama;
   final String username;
   final String password;
-  final String role; // 'Admin/Kasir' atau 'owner'
+  final String role; // 'Admin/Kasir', 'owner', atau 'Customer'
 
   AppUser({
     required this.id,
@@ -192,7 +193,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Masuk untuk mengelola pesanan & transaksi',
+                        'Masuk untuk mengelola dan memantau cucian',
                         style: TextStyle(color: Colors.black54, fontSize: 13),
                       ),
                       const SizedBox(height: 24),
@@ -341,10 +342,10 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: passCtrl,
+                  obscureText: true,
                   decoration: const InputDecoration(labelText: 'Password'),
-                  validator: (v) => (v == null || v.isEmpty)
-                      ? 'Password wajib diisi'
-                      : null,
+                  validator: (v) =>
+                      (v == null || v.isEmpty) ? 'Password wajib diisi' : null,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -352,12 +353,21 @@ class _UserManagementPageState extends State<UserManagementPage> {
                   decoration: const InputDecoration(labelText: 'Peran'),
                   items: const [
                     DropdownMenuItem(
-                        value: 'Admin/Kasir', child: Text('Admin/Kasir')),
-                    DropdownMenuItem(value: 'owner', child: Text('owner')),
+                      value: 'Admin/Kasir',
+                      child: Text('Admin/Kasir'),
+                    ),
+                    DropdownMenuItem(value: 'owner', child: Text('Owner')),
+                    DropdownMenuItem(
+                      value: 'Customer',
+                      child: Text('Customer'),
+                    ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) role = v;
-                  },
+                  onChanged: existing?.id == 'USR-001' ||
+                        existing?.id == 'USR-002'
+                    ? null
+                    : (v) {
+                        if (v != null) role = v;
+                      },
                 ),
               ],
             ),
@@ -373,10 +383,12 @@ class _UserManagementPageState extends State<UserManagementPage> {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
-              final isDuplicate = _users.any((u) =>
-                  u.username.toLowerCase() ==
-                      userCtrl.text.trim().toLowerCase() &&
-                  u.id != existing?.id);
+              final isDuplicate = _users.any(
+                (u) =>
+                    u.username.toLowerCase() ==
+                        userCtrl.text.trim().toLowerCase() &&
+                    u.id != existing?.id,
+              );
 
               if (isDuplicate) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -387,13 +399,15 @@ class _UserManagementPageState extends State<UserManagementPage> {
 
               final updatedList = List<AppUser>.from(_users);
               if (existing == null) {
-                updatedList.add(AppUser(
-                  id: 'USR-${DateTime.now().millisecondsSinceEpoch}',
-                  nama: namaCtrl.text.trim(),
-                  username: userCtrl.text.trim(),
-                  password: passCtrl.text,
-                  role: role,
-                ));
+                updatedList.add(
+                  AppUser(
+                    id: 'USR-${DateTime.now().millisecondsSinceEpoch}',
+                    nama: namaCtrl.text.trim(),
+                    username: userCtrl.text.trim(),
+                    password: passCtrl.text,
+                    role: role,
+                  ),
+                );
               } else {
                 final idx = updatedList.indexWhere((u) => u.id == existing.id);
                 if (idx != -1) {
@@ -487,7 +501,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                     icon: const Icon(Icons.edit, color: primaryNavy),
                     onPressed: () => _showForm(existing: u),
                   ),
-                  if (u.username != 'admin')
+                  if (u.id != 'USR-001' && u.id != 'USR-002')
                     IconButton(
                       icon: const Icon(Icons.delete, color: Colors.red),
                       onPressed: () => _confirmDelete(u),
