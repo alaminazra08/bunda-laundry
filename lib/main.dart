@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'customer_list.dart';
 
 import 'user_auth.dart';
 import 'customer_dashboard.dart';
@@ -218,10 +219,8 @@ class _MainNavigationState extends State<MainNavigation> {
               onNavigate: (index) => setState(() => selectedIndex = index),
             ),
             PaymentScreen(store: store),
-            const SimpleScreen(
-              title: 'Pelanggan',
-              icon: Icons.people_alt_outlined,
-            ),
+             const CustomerListPage(),
+            
             ReportScreen(store: store),
           ]
         : [
@@ -353,7 +352,7 @@ class DashboardScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (currentUser.role == 'owner') ...[
+                    if (currentUser.role == 'Admin/Kasir') ...[
                       Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
@@ -438,14 +437,16 @@ class DashboardScreen extends StatelessWidget {
                   style: TextStyle(color: muted, fontSize: 14),
                 ),
                 const SizedBox(height: 5),
-                const Text(
-                  'Dashboard Admin',
-                  style: TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                    color: navy,
+                Text(
+                    currentUser.role == 'owner'
+                        ? 'Dashboard Owner'
+                        : 'Dashboard Admin',
+                    style: const TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.bold,
+                      color: navy,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 5),
                 Text(
                   DateFormat(
