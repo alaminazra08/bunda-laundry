@@ -9,6 +9,8 @@ import 'customer_list.dart';
 import 'user_auth.dart';
 import 'customer_dashboard.dart';
 
+part 'orders.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
@@ -72,6 +74,15 @@ class PaymentEntry {
 class LaundryStore extends ChangeNotifier {
   static const String _storageKey = 'bunda_laundry_payments_v1';
   final List<PaymentEntry> _payments = [];
+  final List<LaundryOrder> _orders = [];
+  List<LaundryOrder> get orders => List.unmodifiable(_orders.reversed);
+  int paid(LaundryOrder order) => _payments.where((p) => p.invoice == order.invoice).fold(0, (sum, p) => sum + p.amount);
+  Future<void> saveOrders() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("bunda_orders_v1", jsonEncode(_orders.map((o) => o.toJson()).toList()));
+    notifyListeners();
+  }
+  Future<void> addOrder(LaundryOrder order) async { _orders.add(order); await saveOrders(); }
   bool isLoaded = false;
 
   List<PaymentEntry> get payments =>
@@ -95,6 +106,10 @@ class LaundryStore extends ChangeNotifier {
         // Data yang tidak valid tidak ditampilkan; transaksi baru tetap bisa dicatat.
         _payments.clear();
       }
+    }
+    final orderRaw = prefs.getString('bunda_orders_v1');
+    if (orderRaw != null) {
+      _orders.addAll((jsonDecode(orderRaw) as List).map((e) => LaundryOrder.fromJson(Map<String,dynamic>.from(e as Map))));
     }
     isLoaded = true;
     notifyListeners();
@@ -135,17 +150,7 @@ class LaundryStore extends ChangeNotifier {
         .fold(0, (total, item) => total + item.amount);
   }
 
-  int get countToday {
-    final now = DateTime.now();
-    return _payments
-        .where(
-          (item) =>
-              item.createdAt.year == now.year &&
-              item.createdAt.month == now.month &&
-              item.createdAt.day == now.day,
-        )
-        .length;
-  }
+  int get countToday => _orders.where((o) => DateUtils.isSameDay(o.createdAt, DateTime.now())).length;
 
   int totalByMethod(String method) => _payments
       .where((item) => item.method == method)
@@ -218,7 +223,7 @@ class _MainNavigationState extends State<MainNavigation> {
               currentUser: widget.currentUser,
               onNavigate: (index) => setState(() => selectedIndex = index),
             ),
-            PaymentScreen(store: store),
+            OrdersScreen(store: store),
              const CustomerListPage(),
             
             ReportScreen(store: store),
@@ -245,7 +250,7 @@ class _MainNavigationState extends State<MainNavigation> {
             ),
             NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
-              label: 'Pembayaran',
+              label: 'Pesanan',
             ),
             NavigationDestination(
               icon: Icon(Icons.people_outline),
@@ -306,7 +311,7 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recent = store.payments.take(3).toList();
+    final recent = store.orders.take(3).toList();
 
     return SafeArea(
       child: CustomScrollView(
@@ -509,7 +514,7 @@ class DashboardScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          '${store.countToday} transaksi tercatat hari ini',
+                          '${store.countToday} pesanan tercatat hari ini',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -521,7 +526,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 26),
                 const Text(
-                  'Ringkasan Pembayaran',
+                  'Ringkasan Pesanan',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -538,8 +543,8 @@ class DashboardScreen extends StatelessWidget {
                   childAspectRatio: 1.55,
                   children: [
                     StatCard(
-                      title: 'Total Transaksi',
-                      value: '${store.payments.length}',
+                      title: 'Total Pesanan',
+                      value: '${store.orders.length}',
                       icon: Icons.receipt_long,
                       color: const Color(0xFF3182CE),
                     ),
@@ -551,15 +556,15 @@ class DashboardScreen extends StatelessWidget {
                       compact: true,
                     ),
                     StatCard(
-                      title: 'Pembayaran Tunai',
-                      value: rupiah(store.totalByMethod('Tunai')),
+                      title: 'Pesanan Aktif',
+                      value: '${store.orders.where((o) => o.status == "Diterima" || o.status == "Diproses").length}',
                       icon: Icons.money,
                       color: const Color(0xFF38A169),
                       compact: true,
                     ),
                     StatCard(
-                      title: 'Transfer',
-                      value: rupiah(store.totalByMethod('Transfer')),
+                      title: 'Pesanan Selesai',
+                      value: '${store.orders.where((o) => o.status == "Selesai" || o.status == "Diambil").length}',
                       icon: Icons.account_balance,
                       color: const Color(0xFF805AD5),
                       compact: true,
@@ -590,7 +595,7 @@ class DashboardScreen extends StatelessWidget {
                     Expanded(
                       child: QuickAction(
                         icon: Icons.add_circle_outline,
-                        label: 'Catat Pembayaran',
+                        label: 'Daftar Pesanan',
                         onTap: () => onNavigate(1),
                       ),
                     ),
@@ -609,7 +614,7 @@ class DashboardScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Transaksi Terbaru',
+                      'Pesanan Terbaru',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -625,7 +630,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 if (recent.isEmpty)
                   const EmptyCard(
-                    message: 'Belum ada pembayaran. Catat transaksi pertama melalui menu Pembayaran.',
+                    message: 'Belum ada pesanan. Tambahkan melalui menu Pesanan.',
                   )
                 else
                   ...recent.map(
@@ -633,8 +638,8 @@ class DashboardScreen extends StatelessWidget {
                       name: payment.customer,
                       invoice: payment.invoice,
                       service: payment.service,
-                      price: rupiah(payment.amount),
-                      status: 'Lunas',
+                      price: rupiah(payment.total),
+                      status: payment.status,
                       color: const Color(0xFF38A169),
                     ),
                   ),
@@ -841,442 +846,120 @@ class OrderTile extends StatelessWidget {
   }
 }
 
-class PaymentScreen extends StatelessWidget {
+class ReportScreen extends StatefulWidget {
   final LaundryStore store;
-
-  const PaymentScreen({super.key, required this.store});
-
-  Future<void> _showAddPayment(BuildContext context) async {
-    final payment = await showDialog<PaymentEntry>(
-      context: context,
-      builder: (_) => const AddPaymentDialog(),
-    );
-
-    if (payment != null) {
-      await store.addPayment(payment);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pembayaran berhasil disimpan.')),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = store.payments;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Pembayaran',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: Colors.white,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddPayment(context),
-        backgroundColor: const Color(0xFF17365D),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Catat Pembayaran'),
-      ),
-      body: items.isEmpty
-          ? const EmptyCard(
-              message: 'Belum ada transaksi pembayaran. Tekan tombol Catat Pembayaran untuk menambahkan transaksi.',
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 90),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF17365D),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Total Pembayaran Tercatat',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        rupiah(store.totalAll),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '${items.length} transaksi',
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Riwayat Transaksi',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF17365D),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...items.map(
-                  (item) => Card(
-                    elevation: 0,
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      side: const BorderSide(color: Color(0xFFEDF0F5)),
-                    ),
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: Color(0xFFEAF0F8),
-                        child: Icon(
-                          Icons.receipt_long,
-                          color: Color(0xFF17365D),
-                        ),
-                      ),
-                      title: Text(
-                        item.customer,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        '${item.invoice} • ${item.service}\n${tanggal(item.createdAt)} • ${item.method}',
-                      ),
-                      isThreeLine: true,
-                      trailing: Text(
-                        rupiah(item.amount),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF17365D),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-}
-
-class AddPaymentDialog extends StatefulWidget {
-  const AddPaymentDialog({super.key});
-
-  @override
-  State<AddPaymentDialog> createState() => _AddPaymentDialogState();
-}
-
-class _AddPaymentDialogState extends State<AddPaymentDialog> {
-  final formKey = GlobalKey<FormState>();
-  final customerController = TextEditingController();
-  final serviceController = TextEditingController();
-  final amountController = TextEditingController();
-  String method = 'Tunai';
-
-  @override
-  void dispose() {
-    customerController.dispose();
-    serviceController.dispose();
-    amountController.dispose();
-    super.dispose();
-  }
-
-  void save() {
-    if (!formKey.currentState!.validate()) return;
-
-    final now = DateTime.now();
-    final invoice = 'BL-${now.millisecondsSinceEpoch}';
-    final payment = PaymentEntry(
-      id: now.microsecondsSinceEpoch.toString(),
-      invoice: invoice,
-      customer: customerController.text.trim(),
-      service: serviceController.text.trim(),
-      amount: int.parse(amountController.text.trim()),
-      method: method,
-      createdAt: now,
-    );
-
-    Navigator.pop(context, payment);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Catat Pembayaran'),
-      content: SizedBox(
-        width: 420,
-        child: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: customerController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama pelanggan',
-                    prefixIcon: Icon(Icons.person_outline),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Nama pelanggan wajib diisi'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: serviceController,
-                  decoration: const InputDecoration(
-                    labelText: 'Jenis layanan',
-                    hintText: 'Contoh: Laundry kiloan 3 kg',
-                    prefixIcon: Icon(Icons.local_laundry_service_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Jenis layanan wajib diisi'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: amountController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Jumlah pembayaran (Rp)',
-                    prefixIcon: Icon(Icons.payments_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    final amount = int.tryParse(value?.trim() ?? '');
-                    if (amount == null || amount <= 0) {
-                      return 'Masukkan jumlah lebih dari 0';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: method,
-                  decoration: const InputDecoration(
-                    labelText: 'Metode pembayaran',
-                    prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'Tunai', child: Text('Tunai')),
-                    DropdownMenuItem(
-                      value: 'Transfer',
-                      child: Text('Transfer'),
-                    ),
-                    DropdownMenuItem(value: 'QRIS', child: Text('QRIS')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => method = value);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: save,
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF17365D),
-          ),
-          child: const Text('Simpan'),
-        ),
-      ],
-    );
-  }
-}
-
-class ReportScreen extends StatelessWidget {
-  final LaundryStore store;
-
   const ReportScreen({super.key, required this.store});
 
   @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  String period = 'Hari Ini';
+  static const navy = Color(0xFF17365D);
+
+  @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final monthName = DateFormat('MMMM yyyy', 'id_ID').format(now);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final start = period == 'Minggu Ini'
+        ? today.subtract(Duration(days: today.weekday - 1))
+        : period == 'Bulan Ini'
+            ? DateTime(today.year, today.month)
+            : today;
+    final end = period == 'Minggu Ini'
+        ? DateTime(start.year, start.month, start.day + 7)
+        : period == 'Bulan Ini'
+            ? DateTime(today.year, today.month + 1)
+            : DateTime(today.year, today.month, today.day + 1);
+    bool inPeriod(DateTime date) => !date.isBefore(start) && date.isBefore(end);
+    final orders = widget.store.orders.where((o) => inPeriod(o.createdAt)).toList();
+    final payments = widget.store.payments.where((p) => inPeriod(p.createdAt)).toList();
+    final revenue = payments.fold<int>(0, (sum, p) => sum + p.amount);
+    final orderValue = orders.fold<int>(0, (sum, o) => sum + o.total);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFEAF2FA),
       appBar: AppBar(
-        title: const Text(
-          'Laporan',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        backgroundColor: navy,
+        foregroundColor: Colors.white,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Laporan', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('Ringkasan transaksi', style: TextStyle(fontSize: 12)),
+          ],
         ),
-        backgroundColor: Colors.white,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Ringkasan $monthName',
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF17365D),
-            ),
-          ),
-          const SizedBox(height: 14),
-          _ReportCard(
-            title: 'Pendapatan Bulan Ini',
-            value: rupiah(store.totalThisMonth),
-            icon: Icons.calendar_month,
-            color: const Color(0xFF3182CE),
+          Wrap(
+            spacing: 8,
+            children: ['Hari Ini', 'Minggu Ini', 'Bulan Ini'].map((label) => ChoiceChip(
+              label: Text(label),
+              selected: period == label,
+              selectedColor: navy,
+              labelStyle: TextStyle(color: period == label ? Colors.white : navy),
+              showCheckmark: false,
+              onSelected: (_) => setState(() => period = label),
+            )).toList(),
           ),
           const SizedBox(height: 12),
-          _ReportCard(
-            title: 'Pendapatan Hari Ini',
-            value: rupiah(store.totalToday),
-            icon: Icons.today,
-            color: const Color(0xFF38A169),
-          ),
-          const SizedBox(height: 12),
-          _ReportCard(
-            title: 'Jumlah Transaksi',
-            value: '${store.payments.length} transaksi',
-            icon: Icons.receipt_long,
-            color: const Color(0xFF805AD5),
-          ),
-          const SizedBox(height: 22),
-          const Text(
-            'Rincian Metode Pembayaran',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF17365D),
+          Row(children: [
+            Expanded(child: _summary('Jumlah pesanan', '${orders.length}')),
+            const SizedBox(width: 8),
+            Expanded(child: _summary('Total pendapatan', rupiah(revenue))),
+          ]),
+          const SizedBox(height: 16),
+          Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Rincian transaksi', style: TextStyle(fontWeight: FontWeight.bold, color: navy, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  if (orders.isEmpty) const Text('Belum ada pesanan pada periode ini.'),
+                  ...orders.map((o) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${o.invoice} - ${o.customer}'),
+                    subtitle: Text('${o.service} • ${o.status}'),
+                    trailing: Text(rupiah(o.total), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  )),
+                  const Divider(),
+                  Row(children: [const Expanded(child: Text('Total nilai pesanan')), Text(rupiah(orderValue), style: const TextStyle(fontWeight: FontWeight.bold))]),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          _MethodRow(
-            label: 'Tunai',
-            value: store.totalByMethod('Tunai'),
-            icon: Icons.money,
-          ),
-          _MethodRow(
-            label: 'Transfer',
-            value: store.totalByMethod('Transfer'),
-            icon: Icons.account_balance,
-          ),
-          _MethodRow(
-            label: 'QRIS',
-            value: store.totalByMethod('QRIS'),
-            icon: Icons.qr_code,
-          ),
-          const SizedBox(height: 22),
-          const Text('Catatan', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text(
-            'Laporan dihitung dari transaksi pembayaran yang tersimpan di aplikasi ini. Data tersimpan secara lokal pada perangkat/browser ini.',
-            style: TextStyle(color: Color(0xFF718096), height: 1.5),
-          ),
+          const SizedBox(height: 8),
+          Card(color: Colors.white, child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Rincian pembayaran diterima', style: TextStyle(fontWeight: FontWeight.bold, color: navy)),
+              if (payments.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Belum ada pembayaran pada periode ini.')),
+              ...payments.map((p) => ListTile(contentPadding: EdgeInsets.zero, title: Text('${p.invoice} - ${p.customer}'), subtitle: Text(tanggal(p.createdAt)), trailing: Text(rupiah(p.amount)))),
+            ]),
+          )),
+          const SizedBox(height: 8),
+          const Text('Jumlah pesanan berdasarkan tanggal masuk. Pendapatan berdasarkan pembayaran yang diterima pada periode terpilih, termasuk DP dan pelunasan.', style: TextStyle(fontSize: 12, color: navy)),
         ],
       ),
     );
   }
-}
 
-class _ReportCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final Color color;
-
-  const _ReportCard({
-    required this.title,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEDF0F5)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.12),
-            child: Icon(icon, color: color),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: Color(0xFF718096))),
-                const SizedBox(height: 5),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF17365D),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MethodRow extends StatelessWidget {
-  final String label;
-  final int value;
-  final IconData icon;
-
-  const _MethodRow({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFFEDF0F5)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: const Color(0xFF17365D)),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label)),
-          Text(
-            rupiah(value),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _summary(String label, String value) => Card(
+    color: Colors.white,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: navy)),
+        const SizedBox(height: 6),
+        Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: navy)),
+      ]),
+    ),
+  );
 }
 
 class EmptyCard extends StatelessWidget {
