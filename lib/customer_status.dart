@@ -1,98 +1,37 @@
-
 import 'package:flutter/material.dart';
+import 'main.dart';
+import 'user_auth.dart';
 
 class CustomerStatusPage extends StatelessWidget {
-  const CustomerStatusPage({super.key});
-
+  final LaundryStore store;
+  final AppUser currentUser;
+  const CustomerStatusPage({super.key, required this.store, required this.currentUser});
   static const navy = Color(0xFF17365D);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FB),
-      appBar: AppBar(
-        title: const Text('Status Cucian'),
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Status Pesanan',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: navy,
-                    ),
-                  ),
-                  SizedBox(height: 10),
-                  Text('Belum ada pesanan yang terhubung.'),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Tahapan Proses Laundry',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: navy,
-            ),
-          ),
-          const SizedBox(height: 12),
-          statusCard(
-            Icons.inventory_2_outlined,
-            'Diterima',
-            'Cucian diterima oleh petugas.',
-          ),
-          statusCard(
-            Icons.local_laundry_service,
-            'Diproses',
-            'Cucian sedang dikerjakan.',
-          ),
-          statusCard(
-            Icons.check_circle_outline,
-            'Selesai',
-            'Cucian siap diambil.',
-          ),
-          statusCard(
-            Icons.shopping_bag_outlined,
-            'Diambil',
-            'Cucian telah diterima pelanggan.',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget statusCard(
-    IconData icon,
-    String title,
-    String description,
-  ) {
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFFEAF2FA),
-          child: Icon(icon, color: navy),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: navy,
-          ),
-        ),
-        subtitle: Text(description),
-      ),
+      appBar: AppBar(title: const Text('Status Cucian'), backgroundColor: navy, foregroundColor: Colors.white),
+      body: AnimatedBuilder(animation: store, builder: (context, _) {
+        final orders = store.orders.where((o) => currentUser.role == 'Customer' && currentUser.id.isNotEmpty && o.customerId == currentUser.id).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        
+        return ListView(padding: const EdgeInsets.all(20), children: [
+            if (orders.isEmpty) const Text('Belum ada pesanan yang terhubung.'),
+            ...orders.map((o) => Card(child: ListTile(
+              leading: const Icon(Icons.local_laundry_service, color: navy),
+              title: Text(o.invoice),
+              subtitle: Text('${o.service}\nEstimasi: ${tanggal(o.estimate)}'),
+              trailing: Text(o.status, style: const TextStyle(fontWeight: FontWeight.bold, color: navy)),
+              isThreeLine: true,
+            ))),
+            const SizedBox(height: 20),
+            const Text('Tahapan Proses Laundry', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: navy)),
+            ...const ['Diterima', 'Diproses', 'Selesai', 'Diambil'].map((s) => Card(child: ListTile(title: Text(s), leading: const Icon(Icons.check_circle_outline, color: navy)))),
+        ]);
+      }),
     );
   }
 }
+

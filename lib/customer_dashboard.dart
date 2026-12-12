@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'main.dart';
 import 'user_auth.dart';
@@ -8,10 +7,12 @@ import 'customer_bill.dart';
 
 class CustomerDashboard extends StatelessWidget {
   final AppUser currentUser;
+  final LaundryStore store;
 
   const CustomerDashboard({
     super.key,
     required this.currentUser,
+    required this.store,
   });
 
   static const navy = Color(0xFF17365D);
@@ -107,7 +108,7 @@ class CustomerDashboard extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) =>
-                        const CustomerStatusPage(),
+                        CustomerStatusPage(store: store, currentUser: currentUser),
                   ),
                 );
               },
@@ -131,7 +132,7 @@ class CustomerDashboard extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) =>
-                        const CustomerHistoryPage(),
+                        CustomerHistoryPage(store: store, currentUser: currentUser),
                   ),
                 );
               },
@@ -155,7 +156,7 @@ class CustomerDashboard extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (_) =>
-                        const CustomerBillPage(),
+                        CustomerBillPage(store: store, currentUser: currentUser),
                   ),
                 );
               },

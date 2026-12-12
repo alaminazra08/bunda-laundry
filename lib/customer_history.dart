@@ -1,54 +1,33 @@
-
 import 'package:flutter/material.dart';
+import 'main.dart';
+import 'user_auth.dart';
 
 class CustomerHistoryPage extends StatelessWidget {
-  const CustomerHistoryPage({super.key});
-
+  final LaundryStore store;
+  final AppUser currentUser;
+  const CustomerHistoryPage({super.key, required this.store, required this.currentUser});
   static const navy = Color(0xFF17365D);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FB),
-      appBar: AppBar(
-        title: const Text('Riwayat Pesanan'),
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-      ),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.history,
-                size: 80,
-                color: navy,
-              ),
-              SizedBox(height: 20),
-              Text(
-                'Belum Ada Riwayat Pesanan',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: navy,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 10),
-              Text(
-                'Riwayat pesanan laundry Anda akan ditampilkan di sini setelah data terhubung.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.grey,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Riwayat Pesanan'), backgroundColor: navy, foregroundColor: Colors.white),
+      body: AnimatedBuilder(animation: store, builder: (context, _) {
+        final orders = store.orders.where((o) => currentUser.role == 'Customer' && currentUser.id.isNotEmpty && o.customerId == currentUser.id).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        
+        return ListView(padding: const EdgeInsets.all(20), children: [
+            if (orders.isEmpty) const Text('Belum ada riwayat pesanan.'),
+            ...orders.map((o) => Card(child: ListTile(
+              title: Text(o.invoice),
+              subtitle: Text('${o.service}\n${tanggal(o.createdAt)} • ${o.status}'),
+              trailing: Text(rupiah(o.total)),
+              isThreeLine: true,
+            ))),
+        ]);
+      }),
     );
   }
 }
+

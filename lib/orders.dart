@@ -4,13 +4,14 @@ const orderStatuses = ['Diterima', 'Diproses', 'Selesai', 'Diambil'];
 const tariffs = {'Laundry Kiloan': 5000, 'Selimut': 20000, 'Sprei Kasur': 7000};
 class LaundryOrder {
   final String invoice, customer, service;
+  final String? customerId;
   final double quantity;
   final int total;
   final DateTime createdAt, estimate;
   String status;
-  LaundryOrder({required this.invoice, required this.customer, required this.service, required this.quantity, required this.total, required this.createdAt, required this.estimate, this.status = 'Diterima'});
-  Map<String,dynamic> toJson() => {'invoice':invoice,'customer':customer,'service':service,'quantity':quantity,'total':total,'createdAt':createdAt.toIso8601String(),'estimate':estimate.toIso8601String(),'status':status};
-  factory LaundryOrder.fromJson(Map<String,dynamic> j) => LaundryOrder(invoice:j['invoice'] as String,customer:j['customer'] as String,service:j['service'] as String,quantity:(j['quantity'] as num).toDouble(),total:j['total'] as int,createdAt:DateTime.parse(j['createdAt'] as String),estimate:DateTime.parse(j['estimate'] as String),status:j['status'] as String);
+  LaundryOrder({required this.invoice, required this.customer, this.customerId, required this.service, required this.quantity, required this.total, required this.createdAt, required this.estimate, this.status = 'Diterima'});
+  Map<String,dynamic> toJson() => {'invoice':invoice,'customer':customer,'customerId':customerId,'service':service,'quantity':quantity,'total':total,'createdAt':createdAt.toIso8601String(),'estimate':estimate.toIso8601String(),'status':status};
+  factory LaundryOrder.fromJson(Map<String,dynamic> j) => LaundryOrder(invoice:j['invoice'] as String,customer:j['customer'] as String,customerId:j['customerId'] as String?,service:j['service'] as String,quantity:(j['quantity'] as num).toDouble(),total:j['total'] as int,createdAt:DateTime.parse(j['createdAt'] as String),estimate:DateTime.parse(j['estimate'] as String),status:j['status'] as String);
 }
 
 class OrdersScreen extends StatefulWidget {
@@ -52,7 +53,7 @@ class _NewOrderPageState extends State<NewOrderPage> {
     if(busy || !keyForm.currentState!.validate())return;
     setState(()=>busy=true);
     final now=DateTime.now(); final customer=customers.firstWhere((u)=>u.id==customerId);
-    final o=LaundryOrder(invoice:'BL-${now.microsecondsSinceEpoch}',customer:customer.nama,service:service,quantity:quantity,total:total,createdAt:now,estimate:estimate);
+    final o=LaundryOrder(invoice:'BL-${now.microsecondsSinceEpoch}',customer:customer.nama,customerId:customer.id,service:service,quantity:quantity,total:total,createdAt:now,estimate:estimate);
     final amount=condition=='Lunas'?total:condition=='DP'?int.parse(dp.text):0;
     try {await widget.store.addOrder(o); if(amount>0)await widget.store.addPayment(PaymentEntry(id:now.microsecondsSinceEpoch.toString(),invoice:o.invoice,customer:o.customer,service:o.service,amount:amount,method:'Tunai',createdAt:now));if(mounted)Navigator.pop(context);}catch(_){if(mounted){setState(()=>busy=false);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Gagal menyimpan data. Periksa daftar pesanan.')));}}
   }
