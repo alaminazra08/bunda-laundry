@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -212,6 +212,7 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) {
     if (widget.currentUser.role == 'Customer') {
   return CustomerDashboard(
+    store: store,
     currentUser: widget.currentUser,
   );
 }
@@ -351,7 +352,7 @@ class DashboardScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${currentUser.nama} • ${currentUser.role}',
+                            '${currentUser.nama} â€¢ ${currentUser.role}',
                             style: const TextStyle(fontSize: 11, color: muted),
                           ),
                         ],
@@ -808,7 +809,7 @@ class OrderTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$invoice • $service',
+                  '$invoice â€¢ $service',
                   style: const TextStyle(
                     fontSize: 10,
                     color: Color(0xFF718096),
@@ -924,7 +925,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   ...orders.map((o) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('${o.invoice} - ${o.customer}'),
-                    subtitle: Text('${o.service} • ${o.status}'),
+                    subtitle: Text('${o.service} â€¢ ${o.status}'),
                     trailing: Text(rupiah(o.total), style: const TextStyle(fontWeight: FontWeight.bold)),
                   )),
                   const Divider(),
@@ -1028,3 +1029,4 @@ class SimpleScreen extends StatelessWidget {
     );
   }
 }
+
